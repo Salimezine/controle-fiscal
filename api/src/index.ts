@@ -8,7 +8,7 @@ interface Env {
 
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization'
 };
 
@@ -16,6 +16,8 @@ import { anneesDisponibles, preparerAnnee } from './annees';
 import { heures, minutesBetween } from './stats';
 
 const TYPES_TRAVAUX = ['DMI', 'AP', 'CNSS', 'IS'];
+// Objectifs annuels par defaut (utilises si l'expert n'a rien configure pour l'annee).
+const OBJECTIFS_DEFAUT: Record<string, number> = { DMI: 12, AP: 3, CNSS: 4, IS: 1 };
 const currentYear = () => Number(new Date().toISOString().slice(0, 4));
 
 // Temps de traitement d'un dossier : création -> dernière activité tracée.
@@ -98,7 +100,7 @@ export default {
       return new Response(null, {
         headers: {
           'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+          'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
           'Access-Control-Allow-Headers': 'Content-Type, Authorization'
         }
       });
@@ -363,6 +365,7 @@ export default {
       const formData = await request.formData();
       const file = formData.get('file') as File;
       const label = formData.get('label') as string || file.name;
+      const localPath = ((formData.get('local_path') as string) || '').trim() || null;
       
       if (!file) return json({ error: 'Fichier manquant' }, 400);
       if (file.type !== 'application/pdf') return json({ error: 'Seuls les PDF sont acceptés' }, 400);
@@ -380,17 +383,17 @@ export default {
       // Lire le fichier et encoder en base64
       const base64 = toBase64(await file.arrayBuffer());
       
-      await env.DB.prepare('INSERT INTO pieces_justificatives (id, travail_id, societe_id, type_travail, label, file_data, file_name, file_type, file_size, uploaded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(id, travailId, travail.societe_id, travail.type_travail, label, base64, file.name, file.type, file.size, actor?.id || null).run();
+      await env.DB.prepare('INSERT INTO pieces_justificatives (id, travail_id, societe_id, type_travail, label, file_data, file_name, file_type, file_size, local_path, uploaded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(id, travailId, travail.societe_id, travail.type_travail, label, base64, file.name, file.type, file.size, localPath, actor?.id || null).run();
 
       const soc = await env.DB.prepare('SELECT raison_sociale FROM societes WHERE id = ?').bind(travail.societe_id).first() as any;
       await logAudit(env, actor, 'ajout_piece', {
         entityType: 'piece', entityId: id, societeId: travail.societe_id,
         societeNom: soc?.raison_sociale || null, travailId, travailTitre: travail.titre,
-        details: `${label} (${file.name}, ${Math.round(file.size / 1024)} KB)`
+        details: `${label} (${file.name}, ${Math.round(file.size / 1024)} KB)${localPath ? ' - Chemin: ' + localPath : ''}`
       });
 
-      return json({ id, label, file_name: file.name, file_size: file.size }, 201);
+      return json({ id, label, file_name: file.name, file_size: file.size, local_path: localPath }, 201);
     }
 
     const pieceDownloadMatch = path.match(/^\/api\/pieces\/([^/]+)\/download$/);
@@ -424,6 +427,17 @@ export default {
       return json(results);
     }
 
+    // Mise a jour du chemin reseau local d'une piece (documents deja deposes).
+    const piecePathMatch = path.match(/^\/api\/pieces\/([^/]+)\/local-path$/);
+    if (piecePathMatch && (method === 'PUT' || method === 'PATCH')) {
+      const body = await request.json() as any;
+      const localPath = String(body.local_path ?? '').trim() || null;
+      const piece = await env.DB.prepare('SELECT id, label FROM pieces_justificatives WHERE id = ?').bind(piecePathMatch[1]).first() as any;
+      if (!piece) return json({ error: 'Pièce non trouvée' }, 404);
+      await env.DB.prepare('UPDATE pieces_justificatives SET local_path = ? WHERE id = ?').bind(localPath, piece.id).run();
+      return json({ id: piece.id, local_path: localPath });
+    }
+
     // === RECUES (RCUE) ===
     if (path === '/api/recues' && method === 'POST') {
       const body = await request.json() as any;
@@ -432,16 +446,17 @@ export default {
         ? await env.DB.prepare('SELECT societe_id, type_travail, titre FROM travaux WHERE id = ?').bind(body.travail_id).first() as any
         : null;
       const societeId = body.societe_id || travail?.societe_id || null;
-      await env.DB.prepare('INSERT INTO recues (id, travail_id, societe_id, type_travail, numero_recu, montant, date_recu, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      const localPath = String(body.local_path ?? '').trim() || null;
+      await env.DB.prepare('INSERT INTO recues (id, travail_id, societe_id, type_travail, numero_recu, montant, date_recu, description, local_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .bind(id, body.travail_id, societeId, body.type_travail || travail?.type_travail || null,
-          body.numero_recu, body.montant || null, body.date_recu || null, body.description || null).run();
+          body.numero_recu, body.montant || null, body.date_recu || null, body.description || null, localPath).run();
       const soc = societeId ? await env.DB.prepare('SELECT raison_sociale FROM societes WHERE id = ?').bind(societeId).first() as any : null;
       await logAudit(env, actor, 'ajout_recu', {
         entityType: 'recue', entityId: id, societeId, societeNom: soc?.raison_sociale || null,
         travailId: body.travail_id || null, travailTitre: travail?.titre || null,
-        details: `RCUE n°${body.numero_recu}${body.montant ? ' - ' + body.montant + ' TND' : ''}`
+        details: `RCUE n°${body.numero_recu}${body.montant ? ' - ' + body.montant + ' TND' : ''}${localPath ? ' - Chemin: ' + localPath : ''}`
       });
-      return json({ id, ...body }, 201);
+      return json({ id, local_path: localPath, ...body }, 201);
     }
 
     // Reçu avec PDF joint (multipart)
@@ -455,6 +470,7 @@ export default {
       const montant = montantRaw ? parseFloat(montantRaw) : null;
       const dateRecu = formData.get('date_recu') as string || null;
       const description = formData.get('description') as string || null;
+      const localPath = ((formData.get('local_path') as string) || '').trim() || null;
 
       if (!numero) return json({ error: 'Numéro de reçu requis' }, 400);
       const travail = await env.DB.prepare('SELECT societe_id, type_travail, titre FROM travaux WHERE id = ?').bind(travailId).first() as any;
@@ -466,8 +482,8 @@ export default {
       }
 
       const recueId = genId();
-      await env.DB.prepare('INSERT INTO recues (id, travail_id, societe_id, type_travail, numero_recu, montant, date_recu, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(recueId, travailId, travail.societe_id, travail.type_travail, numero, montant, dateRecu, description).run();
+      await env.DB.prepare('INSERT INTO recues (id, travail_id, societe_id, type_travail, numero_recu, montant, date_recu, description, local_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(recueId, travailId, travail.societe_id, travail.type_travail, numero, montant, dateRecu, description, localPath).run();
 
       let hasPdf = false;
       if (file && file.size > 0) {
@@ -485,9 +501,9 @@ export default {
       await logAudit(env, actor, hasPdf ? 'ajout_recu_pdf' : 'ajout_recu', {
         entityType: 'recue', entityId: recueId, societeId: travail.societe_id,
         societeNom: soc?.raison_sociale || null, travailId, travailTitre: travail.titre,
-        details: `RCUE n°${numero}${montant ? ' - ' + montant + ' TND' : ''}${hasPdf ? ' - PDF: ' + file!.name : ''}`
+        details: `RCUE n°${numero}${montant ? ' - ' + montant + ' TND' : ''}${hasPdf ? ' - PDF: ' + file!.name : ''}${localPath ? ' - Chemin: ' + localPath : ''}`
       });
-      return json({ id: recueId, numero_recu: numero, has_pdf: hasPdf }, 201);
+      return json({ id: recueId, numero_recu: numero, has_pdf: hasPdf, local_path: localPath }, 201);
     }
 
     // Téléchargement du PDF d'un reçu
@@ -518,6 +534,17 @@ export default {
          WHERE r.travail_id = ? ORDER BY r.created_at DESC`
       ).bind(travailId).all();
       return json(results);
+    }
+
+    // Mise a jour du chemin reseau local d'un recu.
+    const recuePathMatch = path.match(/^\/api\/recues\/([^/]+)\/local-path$/);
+    if (recuePathMatch && (method === 'PUT' || method === 'PATCH')) {
+      const body = await request.json() as any;
+      const localPath = String(body.local_path ?? '').trim() || null;
+      const recue = await env.DB.prepare('SELECT id FROM recues WHERE id = ?').bind(recuePathMatch[1]).first() as any;
+      if (!recue) return json({ error: 'Reçu non trouvé' }, 404);
+      await env.DB.prepare('UPDATE recues SET local_path = ? WHERE id = ?').bind(localPath, recue.id).run();
+      return json({ id: recue.id, local_path: localPath });
     }
 
     // === AUDIT (expert uniquement) ===
@@ -568,30 +595,18 @@ export default {
         'SELECT type_travail, objectif FROM objectifs_annuels WHERE annee = ?'
       ).bind(annee).all();
 
-      // "Réalisé" = dossiers ayant au moins une preuve PDF déposée dans l'année.
-      const { results: realisesRows } = await env.DB.prepare(
-        `SELECT type_travail, COUNT(DISTINCT travail_id) AS realise FROM (
-           SELECT p.travail_id, p.type_travail FROM pieces_justificatives p
-             WHERE strftime('%Y', p.uploaded_at) = ?
-           UNION
-           SELECT t.id AS travail_id, t.type_travail FROM recue_pdfs rp
-             JOIN travaux t ON t.id = rp.travail_id
-             WHERE strftime('%Y', rp.uploaded_at) = ?
-         ) GROUP BY type_travail`
-      ).bind(year, year).all();
-
+      // "Réalisé" = tous les dossiers créés dans l'année (pas seulement ceux avec un PDF).
       const { results: creesRows } = await env.DB.prepare(
         "SELECT type_travail, COUNT(*) AS total FROM travaux WHERE strftime('%Y', created_at) = ? GROUP BY type_travail"
       ).bind(year).all();
 
       const objectifsMap = new Map(objectifsRows.map((o: any) => [o.type_travail, Number(o.objectif)]));
-      const realisesMap = new Map(realisesRows.map((r: any) => [r.type_travail, Number(r.realise)]));
       const creesMap = new Map(creesRows.map((r: any) => [r.type_travail, Number(r.total)]));
 
       const objectifs = TYPES_TRAVAUX.map(type => {
-        const objectif = objectifsMap.get(type) ?? 0;
-        const realise = realisesMap.get(type) ?? 0;
+        const objectif = objectifsMap.get(type) ?? OBJECTIFS_DEFAUT[type] ?? 0;
         const dossiersCrees = creesMap.get(type) ?? 0;
+        const realise = dossiersCrees;
         return {
           annee,
           type_travail: type,

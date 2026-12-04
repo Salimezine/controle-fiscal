@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS pieces_justificatives (
   file_name TEXT,             -- nom original
   file_type TEXT,             -- 'application/pdf'
   file_size INTEGER,          -- taille en bytes
+  local_path TEXT,            -- chemin reseau local (Z:\... ou \\serveur\partage\...)
   uploaded_by TEXT,
   uploaded_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (travail_id) REFERENCES travaux(id),
@@ -64,6 +65,7 @@ CREATE TABLE IF NOT EXISTS recues (
   montant REAL,
   date_recu TEXT,
   description TEXT,
+  local_path TEXT,            -- chemin reseau local du PDF du recu
   created_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (travail_id) REFERENCES travaux(id),
   FOREIGN KEY (societe_id) REFERENCES societes(id)
@@ -130,9 +132,12 @@ CREATE TABLE IF NOT EXISTS objectifs_annuels (
   UNIQUE (annee, type_travail)
 );
 
--- Objectif par défaut : 12 DMI par an (modifiable depuis la page Objectifs).
+-- Objectifs par défaut : 12 DMI, 3 AP, 4 CNSS, 1 IS par an (modifiable depuis la page Objectifs).
 INSERT OR IGNORE INTO objectifs_annuels (id, annee, type_travail, objectif)
-SELECT 'obj-dmi-' || strftime('%Y', 'now'), CAST(strftime('%Y', 'now') AS INTEGER), 'DMI', 12;
+SELECT 'obj-' || t.code || '-' || strftime('%Y', 'now'),
+       CAST(strftime('%Y', 'now') AS INTEGER), t.code,
+       CASE t.code WHEN 'DMI' THEN 12 WHEN 'AP' THEN 3 WHEN 'CNSS' THEN 4 WHEN 'IS' THEN 1 ELSE 0 END
+FROM (SELECT 'DMI' AS code UNION ALL SELECT 'AP' UNION ALL SELECT 'CNSS' UNION ALL SELECT 'IS') t;
 
 -- Objectifs par société / dossier : 12 DMI (1/mois), 4 CNSS (1/trimestre), 3 AP, 1 IS.
 CREATE TABLE IF NOT EXISTS objectifs_societes (

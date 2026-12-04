@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 
 import ActiviteComptables from '../components/ActiviteComptables';
 import { API_URL, authFetch } from '../lib/api';
@@ -28,6 +29,7 @@ interface Objectif {
 }
 
 export default function AccueilPage() {
+  const navigate = useNavigate();
   const session = getSession();
   const isAdmin = session?.user.role === 'admin';
   const [societes, setSocietes] = useState<any[]>([]);
@@ -49,7 +51,7 @@ export default function AccueilPage() {
         const asArray = async (r: Response) => {
           if (r.status === 401) {
             clearSession();
-            window.location.href = '/login';
+            navigate('/login', { replace: true });
             return [];
           }
           if (!r.ok) return [];
@@ -93,7 +95,7 @@ export default function AccueilPage() {
         ]);
         if (globalRes.status === 401 || societeRes.status === 401) {
           clearSession();
-          window.location.href = '/login';
+          navigate('/login', { replace: true });
           return;
         }
         if (globalRes.ok) {
@@ -186,13 +188,13 @@ export default function AccueilPage() {
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
         {stats.map(s => (
-          <a key={s.label} href={s.href} className="cf-stat">
+          <Link key={s.label} to={s.href} className="cf-stat">
             <span className="cf-stat-icon">{s.icon}</span>
             <span className="min-w-0">
               <span className="cf-stat-value block">{loading ? '…' : s.value}</span>
               <span className="cf-stat-label">{s.label}</span>
             </span>
-          </a>
+          </Link>
         ))}
       </div>
 
@@ -200,12 +202,12 @@ export default function AccueilPage() {
         <div className="cf-card p-5 mb-4">
           <div className="cf-page-head mb-4">
             <div>
-              <h2 className="cf-section-title">🎯 Objectifs {annee} — PDF déposés</h2>
-              <p className="cf-section-sub">Le « réalisé » compte les pièces et reçus déposés pendant l’année.</p>
+              <h2 className="cf-section-title">🎯 Objectifs {annee} — Dossiers créés</h2>
+              <p className="cf-section-sub">Le « réalisé » compte tous les dossiers créés pendant l’année.</p>
             </div>
-            <a href="/objectifs" className="cf-btn cf-btn-soft cf-btn-sm">
+            <Link to="/objectifs" className="cf-btn cf-btn-soft cf-btn-sm">
               {isAdmin ? 'Modifier les objectifs →' : 'Voir par société →'}
-            </a>
+            </Link>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
             {objectifs.map(o => (
@@ -221,7 +223,9 @@ export default function AccueilPage() {
                   <span style={{ width: `${o.pourcent}%` }} />
                 </div>
                 <div className="text-xs cf-muted mt-1.5">
-                  {o.dossiers_crees} dossier(s) créé(s) · reste <b>{o.reste}</b>
+                  {o.objectif > 0
+                    ? <>reste <b>{o.reste}</b> dossier(s) pour atteindre l’objectif</>
+                    : <>aucun objectif défini pour {o.type_travail}</>}
                 </div>
               </div>
             ))}
@@ -273,10 +277,10 @@ export default function AccueilPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className={`cf-badge ${statutStyle(d.statut)}`}>{d.statut}</span>
-                    <a href={`/${d.type_travail.toLowerCase()}?dossier=${d.id}`}
+                    <Link to={`/${d.type_travail.toLowerCase()}?dossier=${d.id}`}
                       className="cf-btn cf-btn-primary cf-btn-sm whitespace-nowrap">
                       Ouvrir →
-                    </a>
+                    </Link>
                   </div>
                 </div>
 
@@ -326,13 +330,13 @@ export default function AccueilPage() {
           <h2 className="cf-section-title mb-4">🚀 Démarrage rapide</h2>
           <div className="grid grid-cols-2 gap-2">
             {TYPES.map(t => (
-              <a key={t} href={`/${t.toLowerCase()}`}
+              <Link key={t} to={`/${t.toLowerCase()}`}
                 className="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 bg-white transition hover:border-blue-300 hover:bg-blue-50/60">
                 <span className="font-semibold">{ICONS[t]} {t}</span>
                 <span className="cf-badge cf-badge-gray">
                   {dossiers.filter(d => d.type_travail === t).length}
                 </span>
-              </a>
+              </Link>
             ))}
           </div>
           <div className="cf-alert cf-alert-info mt-4 block">
@@ -340,7 +344,7 @@ export default function AccueilPage() {
             <ol className="list-decimal ml-5 mt-2 space-y-1">
               <li>Choisir la société et créer le dossier.</li>
               <li>L’ouvrir, ajouter le PDF ou le reçu RCUE.</li>
-              <li>L’expert voit la trace dans <a href="/audit" className="font-semibold underline">Audit</a>.</li>
+              <li>L’expert voit la trace dans <Link to="/audit" className="font-semibold underline">Audit</Link>.</li>
             </ol>
           </div>
         </div>
@@ -363,9 +367,9 @@ export default function AccueilPage() {
                 </div>
               ))}
               {audit.length === 0 && !loading && <div className="cf-empty">Aucune action enregistrée.</div>}
-              <a href="/audit" className="inline-block mt-3 text-sm font-semibold text-blue-700 hover:underline">
+              <Link to="/audit" className="inline-block mt-3 text-sm font-semibold text-blue-700 hover:underline">
                 Voir tout le journal →
-              </a>
+              </Link>
             </>
           ) : (
             <>
