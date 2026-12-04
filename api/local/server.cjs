@@ -11,11 +11,22 @@ const DB_PATH = process.env.CF_DB_PATH
   ? path.resolve(process.env.CF_DB_PATH)
   : path.join(__dirname, 'data', 'controle-fiscal.db');
 
+// Base locale/réseau séparée POUR LES PDF UNIQUEMENT (fichiers PDF).
+// Définir CF_PDF_DB_PATH (ex: Z:\CONTROLE_FISCAL\controle-fiscal-pdfs.db ou \\serveur\partage\controle-fiscal-pdfs.db)
+const PDF_DB_PATH = process.env.CF_PDF_DB_PATH
+  ? path.resolve(process.env.CF_PDF_DB_PATH)
+  : path.join(path.dirname(DB_PATH), 'controle-fiscal-pdfs.db');
+
 const dataDir = path.dirname(DB_PATH);
 if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+const pdfDataDir = path.dirname(PDF_DB_PATH);
+if (!fs.existsSync(pdfDataDir)) fs.mkdirSync(pdfDataDir, { recursive: true });
 
 const db = new DatabaseSync(DB_PATH);
 console.log('DB:', DB_PATH);
+
+const pdfDb = new DatabaseSync(PDF_DB_PATH);
+console.log('PDF DB:', PDF_DB_PATH);
 
 // EUREX DB (pour sync utilisateurs)
 const EUREX_DB_PATH = 'C:/Users/safa.dhaoui/Documents/Default Project/eurex/api/local/data/eurex.db';
@@ -37,6 +48,39 @@ if (fs.existsSync(schemaPath)) {
   db.exec(schema);
   console.log('Schema initialized');
 }
+
+// Schéma PDF (base séparée, uniquement pour les PDF)
+pdfDb.exec(`
+  CREATE TABLE IF NOT EXISTS pieces_justificatives (
+    id TEXT PRIMARY KEY,
+    travail_id TEXT NOT NULL,
+    societe_id TEXT NOT NULL,
+    type_travail TEXT NOT NULL,
+    label TEXT NOT NULL,
+    file_data TEXT,
+    file_name TEXT,
+    file_type TEXT,
+    file_size INTEGER,
+    local_path TEXT,
+    uploaded_by TEXT,
+    uploaded_at TEXT DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS recue_pdfs (
+    id TEXT PRIMARY KEY,
+    recu_id TEXT NOT NULL,
+    travail_id TEXT NOT NULL,
+    societe_id TEXT NOT NULL,
+    label TEXT,
+    file_data TEXT,
+    file_name TEXT,
+    file_type TEXT,
+    file_size INTEGER,
+    uploaded_by TEXT,
+    uploaded_by_name TEXT,
+    uploaded_at TEXT DEFAULT (datetime('now'))
+  );
+`);
+console.log('PDF schema initialized');
 
 function json(res, data, status = 200) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
@@ -169,4 +213,5 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`CONTROLE FISCAL API -> http://127.0.0.1:${PORT}`);
   console.log(`DB: ${DB_PATH}`);
+  console.log(`PDF DB: ${PDF_DB_PATH}`);
 });
