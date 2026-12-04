@@ -19,9 +19,9 @@ test('l’API expose l’objectif unitaire et le total par sociétés', () => {
   assert.match(api, /const objectif = parSociete \* nbSocietes/);
 });
 
-test('le réalisé compte les documents déposés (pièces + reçus)', () => {
-  assert.match(api, /FROM pieces_justificatives[\s\S]*WHERE strftime\('%Y', uploaded_at\) = \?/);
-  assert.match(api, /SELECT id, type_travail FROM recues[\s\S]*WHERE strftime\('%Y', created_at\) = \?/);
+test('le réalisé compte uniquement les reçus présents (pas de pièces ni de PDF)', () => {
+  assert.match(api, /FROM recues[\s\S]*WHERE strftime\('%Y', created_at\) = \?/);
+  assert.doesNotMatch(api, /UNION ALL[\s\S]*SELECT id, type_travail FROM recues/);
   assert.match(api, /const realise = documentsMap\.get\(type\) \?\? 0/);
 });
 

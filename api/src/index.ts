@@ -596,15 +596,13 @@ export default {
       ).bind(annee).all();
 
       // "Réalisé" = documents déposés dans l'année (pièces PDF, reçus et chemins réseau).
+      // "Réalisé" = reçus présents (les pièces PDF ne sont plus comptabilisées,
+      // uniquement les reçus / documents d'activité via la table recues).
       const { results: documentsRows } = await env.DB.prepare(
-        `SELECT type_travail, COUNT(*) AS total FROM (
-           SELECT id, type_travail FROM pieces_justificatives
-             WHERE strftime('%Y', uploaded_at) = ?
-           UNION ALL
-           SELECT id, type_travail FROM recues
-             WHERE strftime('%Y', created_at) = ?
-         ) GROUP BY type_travail`
-      ).bind(year, year).all();
+        `SELECT type_travail, COUNT(*) AS total FROM recues
+           WHERE strftime('%Y', created_at) = ?
+         GROUP BY type_travail`
+      ).bind(year).all();
 
       // Dossiers créés : gardé pour information (non utilisé dans le réalisé).
       const { results: creesRows } = await env.DB.prepare(
