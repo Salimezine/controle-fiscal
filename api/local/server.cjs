@@ -7,15 +7,17 @@ const path = require('node:path');
 const PORT = 8788;
 // Base locale (réseau) : définir CF_DB_PATH (ex: Z:\CONTROLE_FISCAL\controle-fiscal.db ou \\serveur\partage\controle-fiscal.db)
 // Sinon, fallback local: api/local/data/controle-fiscal.db
+// Base principale sur le réseau (Z:\) par défaut.
+// Définir CF_DB_PATH pour override.
 const DB_PATH = process.env.CF_DB_PATH
   ? path.resolve(process.env.CF_DB_PATH)
-  : path.join(__dirname, 'data', 'controle-fiscal.db');
+  : 'Z:\\CONTROLE_FISCAL\\controle-fiscal.db';
 
-// Base locale/réseau séparée POUR LES PDF UNIQUEMENT (fichiers PDF).
-// Définir CF_PDF_DB_PATH (ex: Z:\CONTROLE_FISCAL\controle-fiscal-pdfs.db ou \\serveur\partage\controle-fiscal-pdfs.db)
+// Base locale POUR LES PDF UNIQUEMENT (fichiers PDF).
+// Définir CF_PDF_DB_PATH pour override (ex: Z:\...\controle-fiscal-pdfs.db)
 const PDF_DB_PATH = process.env.CF_PDF_DB_PATH
   ? path.resolve(process.env.CF_PDF_DB_PATH)
-  : 'Z:\\CONTROLE_FISCAL\\controle-fiscal-pdfs.db';
+  : path.join(__dirname, 'data', 'controle-fiscal-pdfs.db');
 
 const dataDir = path.dirname(DB_PATH);
 if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
