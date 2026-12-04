@@ -717,19 +717,11 @@ export default {
       ).bind(year).all();
 
       const { results: realisesRows } = await env.DB.prepare(
-        `SELECT user_id, type_travail, COUNT(DISTINCT travail_id) AS n FROM (
-           SELECT a.comptable_id AS user_id, p.travail_id, p.type_travail
-           FROM pieces_justificatives p
-           JOIN travail_attributions a ON a.travail_id = p.travail_id
-           WHERE strftime('%Y', p.uploaded_at) = ?
-           UNION
-           SELECT a.comptable_id, rp.travail_id, t.type_travail
-           FROM recue_pdfs rp
-           JOIN travaux t ON t.id = rp.travail_id
-           JOIN travail_attributions a ON a.travail_id = rp.travail_id
-           WHERE strftime('%Y', rp.uploaded_at) = ?
-         ) GROUP BY user_id, type_travail`
-      ).bind(year, year).all();
+        `SELECT a.comptable_id AS user_id, recues.type_travail, COUNT(DISTINCT recues.id) AS n FROM recues
+         JOIN travail_attributions a ON a.travail_id = recues.travail_id
+         WHERE strftime('%Y', created_at) = ?
+         GROUP BY a.comptable_id, recues.type_travail`
+      ).bind(year).all();
 
       const { results: evenements } = await env.DB.prepare(
         `SELECT user_id, travail_id, MIN(at) AS first_at, MAX(at) AS last_at FROM (
@@ -800,7 +792,7 @@ export default {
 
     // === OBJECTIFS PAR SOCIÉTÉ / DOSSIER ===
     // 12 DMI (1/mois), 4 CNSS (1/trimestre), 3 AP, 1 IS pour chaque société.
-    // « Réalisé » = nombre de PDF déposés dans l'année (pas seulement le nb de dossiers).
+    // « Réalisé » = nombre de reçus enregistrés dans l'année (avec ou sans PDF).
     if (path === '/api/objectifs/societes' && method === 'GET') {
       const raw = url.searchParams.get('annee');
       const annee = raw && /^\d{4}$/.test(raw) ? Number(raw) : currentYear();
@@ -810,17 +802,13 @@ export default {
            (SELECT COUNT(*) FROM travaux t
              WHERE t.societe_id = os.societe_id AND t.type_travail = os.type_travail
                AND strftime('%Y', t.created_at) = ?) AS dossiers_crees,
-           (SELECT COUNT(*) FROM pieces_justificatives p
-             WHERE p.societe_id = os.societe_id AND p.type_travail = os.type_travail
-               AND strftime('%Y', p.uploaded_at) = ?)
-           + (SELECT COUNT(*) FROM recue_pdfs rp
-              JOIN travaux t2 ON t2.id = rp.travail_id
-              WHERE t2.societe_id = os.societe_id AND t2.type_travail = os.type_travail
-                AND strftime('%Y', rp.uploaded_at) = ?) AS realise
+           (SELECT COUNT(*) FROM recues
+             WHERE societe_id = os.societe_id AND type_travail = os.type_travail
+               AND strftime('%Y', created_at) = ?) AS realise
          FROM objectifs_societes os
          WHERE os.annee = ?
          ORDER BY os.societe_id, os.type_travail`
-      ).bind(year, year, year, annee).all();
+      ).bind(year, year, annee).all();
 
       const total = (results || []).reduce((acc: any, r: any) => {
         acc.objectif += Number(r.objectif || 0);
