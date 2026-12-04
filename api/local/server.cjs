@@ -15,7 +15,7 @@ const DB_PATH = process.env.CF_DB_PATH
 // Définir CF_PDF_DB_PATH (ex: Z:\CONTROLE_FISCAL\controle-fiscal-pdfs.db ou \\serveur\partage\controle-fiscal-pdfs.db)
 const PDF_DB_PATH = process.env.CF_PDF_DB_PATH
   ? path.resolve(process.env.CF_PDF_DB_PATH)
-  : path.join(path.dirname(DB_PATH), 'controle-fiscal-pdfs.db');
+  : 'Z:\\CONTROLE_FISCAL\\controle-fiscal-pdfs.db';
 
 const dataDir = path.dirname(DB_PATH);
 if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
