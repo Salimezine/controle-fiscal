@@ -600,17 +600,24 @@ export default {
         "SELECT type_travail, COUNT(*) AS total FROM travaux WHERE strftime('%Y', created_at) = ? GROUP BY type_travail"
       ).bind(year).all();
 
+      // Objectif total = objectif annuel par type x nombre de societes.
+      const nbSocietesRow = await env.DB.prepare('SELECT COUNT(*) AS n FROM societes').first() as any;
+      const nbSocietes = Number(nbSocietesRow?.n || 0);
+
       const objectifsMap = new Map(objectifsRows.map((o: any) => [o.type_travail, Number(o.objectif)]));
       const creesMap = new Map(creesRows.map((r: any) => [r.type_travail, Number(r.total)]));
 
       const objectifs = TYPES_TRAVAUX.map(type => {
-        const objectif = objectifsMap.get(type) ?? OBJECTIFS_DEFAUT[type] ?? 0;
+        const parSociete = objectifsMap.get(type) ?? OBJECTIFS_DEFAUT[type] ?? 0;
+        const objectif = parSociete * nbSocietes;
         const dossiersCrees = creesMap.get(type) ?? 0;
         const realise = dossiersCrees;
         return {
           annee,
           type_travail: type,
+          // objectif = total (unitaire x societes) ; objectif_unitaire = valeur editee/sauvegardee.
           objectif,
+          objectif_unitaire: parSociete,
           realise,
           dossiers_crees: dossiersCrees,
           reste: Math.max(0, objectif - realise),

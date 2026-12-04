@@ -11,7 +11,12 @@ test('le schéma contient la table des objectifs annuels', () => {
 });
 
 test('l’objectif DMI par défaut est 12 par an', () => {
-  assert.match(schema, /'DMI', 12/);
+  assert.match(schema, /WHEN 'DMI' THEN 12/);
+});
+
+test('l’API expose l’objectif unitaire et le total par sociétés', () => {
+  assert.match(api, /objectif_unitaire: parSociete/);
+  assert.match(api, /const objectif = parSociete \* nbSocietes/);
 });
 
 test('l’API lit et écrit les objectifs, avec audit expert', () => {
