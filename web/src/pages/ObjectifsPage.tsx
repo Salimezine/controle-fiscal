@@ -106,7 +106,8 @@ export default function ObjectifsPage() {
           <span className="cf-badge cf-badge-blue">{annee}</span>
         </div>
         <div className="cf-alert cf-alert-info mt-4 block">
-          Le « Réalisé » compte <b>tous les dossiers créés</b> pendant l’année.
+          Le « Réalisé » compte <b>tous les documents déposés</b> pendant l’année
+          (pièces PDF, reçus RCUE et documents avec chemin réseau).
           L’objectif total = objectif annuel par type × <b>nombre de sociétés</b>.
         </div>
       </div>
@@ -121,7 +122,7 @@ export default function ObjectifsPage() {
               <th className="text-left p-3">Type</th>
               <th className="text-left p-3">Objectif / société</th>
               <th className="text-left p-3">Objectif total {annee}</th>
-              <th className="text-left p-3">Réalisé (dossiers)</th>
+              <th className="text-left p-3">Réalisé (documents)</th>
               <th className="text-left p-3">Reste</th>
               <th className="text-left p-3">Progression</th>
             </tr>

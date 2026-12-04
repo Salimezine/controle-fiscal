@@ -595,7 +595,18 @@ export default {
         'SELECT type_travail, objectif FROM objectifs_annuels WHERE annee = ?'
       ).bind(annee).all();
 
-      // "Réalisé" = tous les dossiers créés dans l'année (pas seulement ceux avec un PDF).
+      // "Réalisé" = documents déposés dans l'année (pièces PDF, reçus et chemins réseau).
+      const { results: documentsRows } = await env.DB.prepare(
+        `SELECT type_travail, COUNT(*) AS total FROM (
+           SELECT id, type_travail FROM pieces_justificatives
+             WHERE strftime('%Y', uploaded_at) = ?
+           UNION ALL
+           SELECT id, type_travail FROM recues
+             WHERE strftime('%Y', created_at) = ?
+         ) GROUP BY type_travail`
+      ).bind(year, year).all();
+
+      // Dossiers créés : gardé pour information (non utilisé dans le réalisé).
       const { results: creesRows } = await env.DB.prepare(
         "SELECT type_travail, COUNT(*) AS total FROM travaux WHERE strftime('%Y', created_at) = ? GROUP BY type_travail"
       ).bind(year).all();
@@ -605,13 +616,14 @@ export default {
       const nbSocietes = Number(nbSocietesRow?.n || 0);
 
       const objectifsMap = new Map(objectifsRows.map((o: any) => [o.type_travail, Number(o.objectif)]));
+      const documentsMap = new Map(documentsRows.map((r: any) => [r.type_travail, Number(r.total)]));
       const creesMap = new Map(creesRows.map((r: any) => [r.type_travail, Number(r.total)]));
 
       const objectifs = TYPES_TRAVAUX.map(type => {
         const parSociete = objectifsMap.get(type) ?? OBJECTIFS_DEFAUT[type] ?? 0;
         const objectif = parSociete * nbSocietes;
         const dossiersCrees = creesMap.get(type) ?? 0;
-        const realise = dossiersCrees;
+        const realise = documentsMap.get(type) ?? 0;
         return {
           annee,
           type_travail: type,

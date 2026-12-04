@@ -124,6 +124,8 @@ export default function DossierPage({ type, titre, icone }: { type: string; titr
   const uploadPiece = async (file: File) => {
     if (!selectedId) return;
     if (file.size > 700 * 1024) { setError('PDF trop volumineux (max 700KB).'); return; }
+    // Fenetre ouverte des le clic : sinon le navigateur bloque l'ouverture apres l'upload.
+    const win = window.open('', '_blank');
     setBusy(true); setError(''); setSuccess('');
     const fd = new FormData();
     fd.append('file', file); fd.append('label', file.name);
@@ -131,16 +133,21 @@ export default function DossierPage({ type, titre, icone }: { type: string; titr
     try {
       const res = await authFetch(`${API_URL}/api/travaux/${selectedId}/pieces`, { method: 'POST', body: fd });
       if (!res.ok) throw new Error((await res.json()).error || 'Erreur');
+      const created = await res.json();
       setPieces(await (await authFetch(`${API_URL}/api/travaux/${selectedId}/pieces`)).json());
       await loadTravaux();
       setPiecePath(NETWORK_ROOT);
-      setSuccess('PDF ajouté et enregistré dans l’Audit avec votre nom et son chemin réseau.');
-    } catch (e: any) { setError(e.message || 'Erreur'); }
+      setSuccess('PDF ajouté, enregistré dans l’Audit et ouvert automatiquement.');
+      if (created?.id) await viewPdf(`${API_URL}/api/pieces/${created.id}/download`, win);
+      else win?.close();
+    } catch (e: any) { win?.close(); setError(e.message || 'Erreur'); }
     finally { setBusy(false); }
   };
 
   const addRecue = async () => {
     if (!selectedId || !recue.numero_recu) { setError('Numéro de reçu requis.'); return; }
+    // Si un PDF est joint, ouvrir l'onglet des maintenant (anti-popup).
+    const win = pdfFile ? window.open('', '_blank') : null;
     setBusy(true); setError(''); setSuccess('');
     const fd = new FormData();
     fd.append('numero_recu', recue.numero_recu);
@@ -152,11 +159,14 @@ export default function DossierPage({ type, titre, icone }: { type: string; titr
     try {
       const res = await authFetch(`${API_URL}/api/travaux/${selectedId}/recues`, { method: 'POST', body: fd });
       if (!res.ok) throw new Error((await res.json()).error || 'Erreur');
+      const created = await res.json();
       setRecue(emptyRecue); setPdfFile(null); setRecuePath(NETWORK_ROOT);
       setRecues(await (await authFetch(`${API_URL}/api/travaux/${selectedId}/recues`)).json());
       await loadTravaux();
-      setSuccess('Reçu ajouté et enregistré dans l’Audit avec votre nom et son chemin réseau.');
-    } catch (e: any) { setError(e.message || 'Erreur'); }
+      setSuccess(`Reçu ajouté et enregistré dans l’Audit avec votre nom${pdfFile ? ' — PDF ouvert automatiquement' : ''}.`);
+      if (win && created?.id) await viewPdf(`${API_URL}/api/recues/${created.id}/pdf`, win);
+      else win?.close();
+    } catch (e: any) { win?.close(); setError(e.message || 'Erreur'); }
     finally { setBusy(false); }
   };
 
@@ -201,9 +211,9 @@ export default function DossierPage({ type, titre, icone }: { type: string; titr
   };
 
   // Ouvre le PDF dans un nouvel onglet (lecture) au lieu de le telecharger.
-  // La fenetre est ouverte avant l'appel reseau pour eviter le blocage de popup.
-  const viewPdf = async (url: string) => {
-    const win = window.open('', '_blank');
+  // `preOpened` : fenetre deja ouverte au moment du clic (sinon le navigateur bloque).
+  const viewPdf = async (url: string, preOpened?: Window | null) => {
+    const win = preOpened ?? window.open('', '_blank');
     const res = await authFetch(url);
     if (!res.ok) {
       win?.close();

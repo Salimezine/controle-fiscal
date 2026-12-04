@@ -202,9 +202,9 @@ export default function AccueilPage() {
         <div className="cf-card p-5 mb-4">
           <div className="cf-page-head mb-4">
             <div>
-              <h2 className="cf-section-title">🎯 Objectifs {annee} — Dossiers créés</h2>
+              <h2 className="cf-section-title">🎯 Objectifs {annee} — Documents déposés</h2>
               <p className="cf-section-sub">
-                Objectif total = objectif annuel × nombre de sociétés ; le « réalisé » compte les dossiers créés.
+                Objectif total = objectif annuel × nombre de sociétés ; le « réalisé » compte les documents déposés (PDF, reçus, chemins réseau).
               </p>
             </div>
             <Link to="/objectifs" className="cf-btn cf-btn-soft cf-btn-sm">
