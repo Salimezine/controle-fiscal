@@ -547,6 +547,32 @@ export default {
       return json({ id: recue.id, local_path: localPath });
     }
 
+    // Mise a jour d'un reçu (RCUE) : numero, montant, date, description, chemin.
+    const recueUpdateMatch = path.match(/^\/api\/recues\/([^/]+)$/);
+    if (recueUpdateMatch && method === 'PATCH') {
+      const body = await request.json() as any;
+      const recue = await env.DB.prepare('SELECT id FROM recues WHERE id = ?').bind(recueUpdateMatch[1]).first() as any;
+      if (!recue) return json({ error: 'Reçu non trouvé' }, 404);
+      const numeroRecu = String(body.numero_recu ?? '').trim();
+      const montant = body.montant === null || body.montant === undefined ? null : Number(body.montant);
+      const dateRecu = body.date_recu ? String(body.dateRecu ?? body.date_recu).slice(0, 10) || null : null;
+      const description = body.description ? String(body.description).slice(0, 500) || null : null;
+      const localPath = String(body.local_path ?? '').trim() || null;
+      await env.DB.prepare('UPDATE recues SET numero_recu = ?, montant = ?, date_recu = ?, description = ?, local_path = ? WHERE id = ?')
+        .bind(numeroRecu || null, montant, dateRecu, description, localPath, recue.id).run();
+      return json({ id: recue.id, numero_recu: numeroRecu || null, montant, date_recu: dateRecu, description, local_path: localPath });
+    }
+
+    // Suppression d'un reçu (RCUE).
+    const recueDeleteMatch = path.match(/^\/api\/recues\/([^/]+)$/);
+    if (recueDeleteMatch && method === 'DELETE') {
+      const recue = await env.DB.prepare('SELECT id FROM recues WHERE id = ?').bind(recueDeleteMatch[1]).first() as any;
+      if (!recue) return json({ error: 'Reçu non trouvé' }, 404);
+      await env.DB.prepare('DELETE FROM recue_pdfs WHERE recue_id = ?').bind(recue.id).run();
+      await env.DB.prepare('DELETE FROM recues WHERE id = ?').bind(recue.id).run();
+      return json({ status: 'ok', deleted: recue.id });
+    }
+
     // === AUDIT (expert uniquement) ===
     if (path === '/api/audit' && method === 'GET') {
       if (actor?.role !== 'admin') return json({ error: 'Accès réservé à l\'expert' }, 403);
