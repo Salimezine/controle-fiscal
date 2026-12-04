@@ -5,9 +5,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PORT = 8788;
-const DB_PATH = path.join(__dirname, 'data', 'controle-fiscal.db');
+// Base locale (réseau) : définir CF_DB_PATH (ex: Z:\CONTROLE_FISCAL\controle-fiscal.db ou \\serveur\partage\controle-fiscal.db)
+// Sinon, fallback local: api/local/data/controle-fiscal.db
+const DB_PATH = process.env.CF_DB_PATH
+  ? path.resolve(process.env.CF_DB_PATH)
+  : path.join(__dirname, 'data', 'controle-fiscal.db');
 
-const dataDir = path.join(__dirname, 'data');
+const dataDir = path.dirname(DB_PATH);
 if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
 
 const db = new DatabaseSync(DB_PATH);
